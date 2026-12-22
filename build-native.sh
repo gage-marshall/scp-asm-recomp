@@ -53,7 +53,8 @@ echo "hex2bin self-test passed: native toolchain rebuilds ASM.COM byte-for-byte"
 
 # ---- other SCP-dialect programs from the MS-DOS 1.25 source release -----------
 # IO.ASM (SCP's I/O system) and TRANS.ASM (Z80 to 8086 translator). The hashes
-# are of the output of the original tools assembling the same files in DOSBox.
+# are of the output of the original tools assembling the same files in DOSBox;
+# TRANS.COM is also the hash of the original TRANS.COM on SCP's MS-DOS 1.25 disk.
 crlf ../../src/IO.ASM IO.ASM
 crlf ../../src/TRANS.ASM TRANS.ASM
 for n in IO TRANS; do $RUN ../scpasm $n > /dev/null; $RUN ../hex2bin $n > /dev/null; done

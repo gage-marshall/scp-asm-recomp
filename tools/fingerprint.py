@@ -13,7 +13,8 @@ The verdict rests on encodings where SCP ASM differs from other assemblers:
 
   r/m8,imm8         ADD ADC SUB SBB CMP: SCP uses the 82h alias of the 80h
                     group when the value is in -128..127 (80h only for
-                    80h..FFh and forward references); nobody else emits 82h
+                    80h..FFh and forward references); no other assembler
+                    of the period is known to emit 82h
   r/m16,imm8        OR AND XOR: SCP always uses 81h iw; later assemblers
                     shorten these to 83h ib
   reg,reg           SCP (and MASM) set the direction bit: OR AL,AL = 0A C0;
@@ -287,7 +288,7 @@ def verdict(c, n):
         thin = len(against) == 1 and c['arith80_small'] in (1, 2)
         return ('probably not SCP ASM' if thin else 'not SCP ASM'), against + ['but: ' + x for x in weak]
     if for_ and against:
-        return 'SCP ASM, with contrary signs', for_ + weak + ['against: ' + x for x in against]
+        return 'unclear: mixed evidence', for_ + weak + ['against: ' + x for x in against]
     if weak:
         return 'unclear: consistent with SCP ASM, but nothing decisive', weak
     return 'unclear', ['no byte arithmetic with an immediate to judge by']

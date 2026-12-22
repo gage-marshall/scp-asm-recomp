@@ -141,11 +141,13 @@ seven files. Four are in SCP's dialect and build with this toolchain:
 | `ASM.ASM` | `ASM.COM` (8208 bytes) | self-hosting fixed point, and SCP ASM 2.42 |
 | `HEX2BIN.ASM` | `HEX2BIN.COM` (470 bytes) | converts itself to itself |
 | `IO.ASM` | SCP's I/O system for its S-100 machine (1655 bytes) | same bytes natively and under DOSBox |
-| `TRANS.ASM` | `TRANS.COM`, the Z80 to 8086 translator (3079 bytes) | same bytes natively and under DOSBox |
+| `TRANS.ASM` | `TRANS.COM`, the Z80 to 8086 translator (3079 bytes) | **identical to the original** `TRANS.COM` of 2 July 1982 |
 
-`build-native.sh` assembles `IO` and `TRANS` as part of its self-test. There is no original
-binary of either in the release to compare against, so the check is that the native tools and the
-DOS tools agree.
+`build-native.sh` assembles `IO` and `TRANS` as part of its self-test. The release has no
+binaries of either, but the SCP MS-DOS 1.25 disk image that supplied ASM 2.42 (see above) does:
+its `TRANS.COM` and `HEX2BIN.COM` are byte-identical to the ones built here (SHA-256
+`1393fbbc…1b80be` and `e044f819…1e4498`). Its `IO.SYS` was built from a later, differently
+configured `IO.ASM`, so for `IO` the check is that the native tools and the DOS tools agree.
 
 The other three, `MSDOS.ASM`, `STDDOS.ASM` and `COMMAND.ASM`, had already been converted to
 Microsoft MASM syntax by the time of 1.25, so SCP ASM cannot build the kernel or the command
@@ -181,7 +183,13 @@ Run on the binaries in the MS-DOS 1.25 release it reports `DEBUG.COM`, `EDLIN.CO
 `DISKCOPY.COM` as SCP ASM output, and `COMMAND.COM`, `CHKDSK.COM`, `FORMAT.COM`, `SYS.COM`,
 `BASIC.COM`, `EXE2BIN.EXE` and `LINK.EXE` as not.
 
-Treat the verdict as a lead. A program with no byte arithmetic against an immediate reads as
+ASM 2.42, 2.43 and 2.44 cannot be told apart this way. A probe of about 17,500 statements, every
+mnemonic against every operand form, assembles to the same bytes and the same listing under all
+three (2.42 run from the original binary in DOSBox). The 2.43 fix to 2.42 is two bytes in the
+mnemonic lookup and only changes what happens to an unknown mnemonic.
+
+Treat the verdict as a lead. Compiled code linked with other modules can show 82h next to signs of
+another tool and reads as `unclear: mixed evidence`. A program with no byte arithmetic against an immediate reads as
 `unclear`, a small one may have a single deciding instruction, and data mistaken for code can add
 false counts; `-v` lists the addresses behind each count so they can be checked by hand.
 
