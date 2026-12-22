@@ -140,7 +140,9 @@ for i, (label, mnem, ops, cmt) in enumerate(parsed):
             j = nxt[0] if (i + 1 in force_next or not prev) else prev[-1]
             tgt = f'RET_{j}'
         m2 = 'JMP' if mnem in ('JP', 'JMPS') else mnem
-        txt = f'\t{m2}\tSTRICT SHORT {rename(tgt)}'
+        # LOOP is always short; NASM 2.16.01 rejects STRICT SHORT on it
+        strict = '' if m2.startswith('LOOP') else 'STRICT SHORT '
+        txt = f'\t{m2}\t{strict}{rename(tgt)}'
     elif mnem:
         m2 = ALIAS.get(mnem, mnem)
         if ops_l and ops_l[0].upper() in ('B', 'W'):
