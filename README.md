@@ -93,9 +93,14 @@ programs are `scpasm.exe` and `hex2bin.exe`).
 
 | Host | Status |
 |---|---|
-| Windows x86-64 (MSYS2 ucrt64 gcc) | self-test passes |
+| Windows x86-64 (MSYS2 ucrt64 gcc) | self-test passes, run in CI |
 | Linux x86-64, x86 (32-bit), ARM64 (gcc, clang) | self-test passes, run in CI |
-| macOS ARM64 (Apple clang) | run in CI |
+| macOS ARM64 (Apple clang) | self-test passes, run in CI |
+| DOS (the original `ASM.COM` / `HEX2BIN.COM`) | `build-dos.sh` self-test under DOSBox, run in CI |
+
+On DOS the toolchain is simply the rebuilt originals: `build/ASM.COM` and `build/HEX2BIN.COM`.
+`build-dos.sh` runs them headless in DOSBox on their own sources and checks the results against
+the reference output.
 
 To self-test a cross-compiled build, set `RUN` to an emulator, for example
 `CC="aarch64-linux-gnu-gcc -static" RUN=qemu-aarch64 ./build-native.sh`.
@@ -147,6 +152,7 @@ reference/HEX2BIN.HEX/.PRN/.OUT  output of SCP ASM assembling HEX2BIN under DOS
 tests/HELLO.ASM (+ .HEX/.PRN/.OUT/.COM)  small test program and its reference outputs
 build.sh                  translate, assemble with NASM, verify
 build-native.sh           recompile to native scpasm + hex2bin executables and self-test
+build-dos.sh              self-test ASM.COM + HEX2BIN.COM under DOSBox
 ```
 
 ## Running the assembler in DOSBox

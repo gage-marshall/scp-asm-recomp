@@ -42,3 +42,49 @@ jobs:
           path: |
             build/scpasm
             build/hex2bin
+
+  windows:
+    name: windows-x86_64
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          install: >-
+            python
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-nasm
+      - name: Build and self-test
+        run: |
+          uname -sm; nasm -v; gcc --version | head -1
+          CC=gcc ./build-native.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scpasm-windows-x86_64
+          path: |
+            build/scpasm.exe
+            build/hex2bin.exe
+
+  dos:
+    name: dos
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q nasm dosbox
+      - name: Build ASM.COM and HEX2BIN.COM
+        run: ./build-native.sh
+      - name: Self-test under DOSBox
+        run: ./build-dos.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scpasm-dos
+          path: |
+            build/ASM.COM
+            build/HEX2BIN.COM
