@@ -1,0 +1,2 @@
+tests/*.ASM -text
+reference/* -text
