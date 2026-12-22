@@ -1,0 +1,44 @@
+name: build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux-x86_64, os: ubuntu-latest,    cc: gcc }
+          - { name: linux-x86,    os: ubuntu-latest,    cc: gcc -m32 }
+          - { name: linux-arm64,  os: ubuntu-24.04-arm, cc: gcc }
+          - { name: macos-arm64,  os: macos-latest,     cc: cc }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install tools (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q nasm
+          if [ "${{ matrix.name }}" = linux-x86 ]; then sudo apt-get install -y -q gcc-multilib; fi
+      - name: Install tools (macOS)
+        if: runner.os == 'macOS'
+        run: brew install nasm
+      - name: Build and self-test
+        run: |
+          uname -sm; nasm -v; ${{ matrix.cc }} --version | head -1
+          CC="${{ matrix.cc }}" ./build-native.sh
+          file build/scpasm build/hex2bin
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scpasm-${{ matrix.name }}
+          path: |
+            build/scpasm
+            build/hex2bin

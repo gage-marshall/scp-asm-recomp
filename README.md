@@ -34,15 +34,15 @@ SHA-256 of the rebuilt `ASM.COM`: `437b2dce4a6297d882d9dd8eef042771befa25fe5e8c2
    DOSBox. It produces exactly the same `ASM.HEX` and the same listing (apart from the memory
    report that 2.44 added), so the reference output is confirmed by an independent original tool.
 
-## Native command-line toolchain (Windows, and other hosts)
+## Native command-line toolchain (Windows, Linux, macOS)
 
 `build-native.sh` **statically recompiles** the 86-DOS toolchain to C and compiles it into native
 programs. No emulator or DOSBox is needed.
 
 | Program | Source | What it does |
 |---|---|---|
-| `scpasm.exe` | `src/ASM.ASM` (SCP ASM 2.44) | `scpasm NAME` reads `NAME.ASM`, writes `NAME.HEX` + `NAME.PRN` |
-| `hex2bin.exe` | `src/HEX2BIN.ASM` (HEX2BIN 1.02) | `hex2bin NAME [offset]` reads `NAME.HEX`, writes `NAME.COM` |
+| `scpasm` | `src/ASM.ASM` (SCP ASM 2.44) | `scpasm NAME` reads `NAME.ASM`, writes `NAME.HEX` + `NAME.PRN` |
+| `hex2bin` | `src/HEX2BIN.ASM` (HEX2BIN 1.02) | `hex2bin NAME [offset]` reads `NAME.HEX`, writes `NAME.COM` |
 
 ```
 $ ./build-native.sh
@@ -86,8 +86,19 @@ Host behaviour: drive letters are ignored (files are in the current directory an
 case-insensitively); printer output (the assembler's `P` option) goes to stdout; `scpasm` exits
 with status 1 if the error count is non-zero. Source files still need **CRLF** line endings.
 
-The Windows build depends only on the system UCRT (MSYS2 `ucrt64` gcc). The C uses only portable
-C99 plus POSIX `dirent`/`ftruncate`, so other hosts should build with `CC=cc`.
+Building needs a C compiler (`cc` by default, override with `CC=`), NASM, Python 3 and a POSIX
+shell. The C uses only portable C99 plus POSIX `dirent`/`ftruncate` and assumes a little-endian
+host. The Windows build depends only on the system UCRT (MSYS2 `ucrt64` gcc; on Windows the
+programs are `scpasm.exe` and `hex2bin.exe`).
+
+| Host | Status |
+|---|---|
+| Windows x86-64 (MSYS2 ucrt64 gcc) | self-test passes |
+| Linux x86-64, x86 (32-bit), ARM64 (gcc, clang) | self-test passes, run in CI |
+| macOS ARM64 (Apple clang) | run in CI |
+
+To self-test a cross-compiled build, set `RUN` to an emulator, for example
+`CC="aarch64-linux-gnu-gcc -static" RUN=qemu-aarch64 ./build-native.sh`.
 
 ## SCP dialect → NASM
 
