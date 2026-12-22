@@ -84,7 +84,8 @@ byte-identical):
 
 Host behaviour: drive letters are ignored (files are in the current directory and found
 case-insensitively); printer output (the assembler's `P` option) goes to stdout; `scpasm` exits
-with status 1 if the error count is non-zero. Source files still need **CRLF** line endings.
+with status 1 if the error count is non-zero. Source files still need **CRLF** line endings. A
+source file without the DOS end-of-file mark (`^Z`, 1Ah) is treated as if it had one.
 
 Building needs a C compiler (`cc` by default, override with `CC=`), NASM, Python 3 and a POSIX
 shell. The C uses only portable C99 plus POSIX `dirent`/`ftruncate` and assumes a little-endian
@@ -104,6 +105,60 @@ the reference output.
 
 To self-test a cross-compiled build, set `RUN` to an emulator, for example
 `CC="aarch64-linux-gnu-gcc -static" RUN=qemu-aarch64 ./build-native.sh`.
+
+## Building the rest of MS-DOS 1.25
+
+Microsoft's [MS-DOS v1.25 source](https://github.com/microsoft/MS-DOS/tree/main/v1.25/source) has
+seven files. Four are in SCP's dialect and build with this toolchain:
+
+| Source | Result | Check |
+|---|---|---|
+| `ASM.ASM` | `ASM.COM` (8208 bytes) | self-hosting fixed point, and SCP ASM 2.42 |
+| `HEX2BIN.ASM` | `HEX2BIN.COM` (470 bytes) | converts itself to itself |
+| `IO.ASM` | SCP's I/O system for its S-100 machine (1655 bytes) | same bytes natively and under DOSBox |
+| `TRANS.ASM` | `TRANS.COM`, the Z80 to 8086 translator (3079 bytes) | same bytes natively and under DOSBox |
+
+`build-native.sh` assembles `IO` and `TRANS` as part of its self-test. There is no original
+binary of either in the release to compare against, so the check is that the native tools and the
+DOS tools agree.
+
+The other three, `MSDOS.ASM`, `STDDOS.ASM` and `COMMAND.ASM`, had already been converted to
+Microsoft MASM syntax by the time of 1.25, so SCP ASM cannot build the kernel or the command
+interpreter.
+
+## Fingerprinting SCP ASM output
+
+`tools/fingerprint.py` examines an 8086 binary and estimates whether SCP ASM assembled it. It
+needs only Python 3.
+
+```sh
+python3 tools/fingerprint.py DEBUG.COM -v
+python3 tools/fingerprint.py IO.SYS --base 0
+python3 tools/fingerprint.py image.bin --base 0x400 --offset 0x200 --size 0x800 --entry 0x403
+```
+
+It reads a `.COM` file (loaded at 100h), an MZ `.EXE` (the entry point's code segment) or a raw
+image. Code is found by following jumps and calls from the entry point, then by trying the bytes
+after each `RET` and `JMP` as the start of another routine; `--no-guess` turns the second step off
+and `--entry` adds starting points.
+
+The verdict rests on the encodings in the section below that no other assembler shares:
+
+- **82h**: a byte `ADD`/`ADC`/`SUB`/`SBB`/`CMP` with an immediate encoded with 82h is decisive.
+  The same instructions with a small immediate under 80h, and no 82h anywhere, count against.
+- Word `OR`/`AND`/`XOR` shortened to `83h ib`, `AX,imm` in the 83h form, register-to-register
+  instructions with the direction bit clear (NASM and most later assemblers), and MASM's
+  `EB xx 90` forward jump all count against.
+- Shown but not decisive: near `JMP`s to short-range targets, conditional jumps to a `RET`
+  (the `Jcc RET` idiom) and `DM`-style strings with the high bit set on the last character.
+
+Run on the binaries in the MS-DOS 1.25 release it reports `DEBUG.COM`, `EDLIN.COM` and
+`DISKCOPY.COM` as SCP ASM output, and `COMMAND.COM`, `CHKDSK.COM`, `FORMAT.COM`, `SYS.COM`,
+`BASIC.COM`, `EXE2BIN.EXE` and `LINK.EXE` as not.
+
+Treat the verdict as a lead. A program with no byte arithmetic against an immediate reads as
+`unclear`, a small one may have a single deciding instruction, and data mistaken for code can add
+false counts; `-v` lists the addresses behind each count so they can be checked by hand.
 
 ## SCP dialect → NASM
 
@@ -130,7 +185,10 @@ Reproduced by `nasm -Ox` plus the translator (raw `DB` lines in `--exact` mode):
 - Word immediates that fit in a byte use sign-extended `83h /r ib`; `AX,imm` uses the accumulator form (`3D iw`).
 - reg,reg ALU/MOV set the **direction bit** (ModRM reg field = destination): `OR AL,AL` = `0A C0`, not `08 C0`.
 - `XCHG r,r`: reg field = 1st operand for 8-bit, 2nd operand for 16-bit.
-- `CMP r/m8,imm8` uses the undocumented **82h** alias of the 80h group; other byte-immediate ops use 80h.
+- Byte `ADD` `ADC` `SUB` `SBB` `CMP` with an immediate use the undocumented **82h** alias of the 80h
+  group when the value is known on the first pass and lies in -128..127 (`CMP CL,5` = `82 F9 05`);
+  80h..FFh and forward references get 80h. `OR` `AND` `XOR` always use 80h, and their word forms
+  always use `81h iw`, never the sign-extended 83h.
 - Trailing `DS` buffers are not written to the output (the NASM build is trimmed to match).
 
 `tools/force_next_ret.txt` lists the 4 source lines where `Jcc RET` must use the *next* `RET`
@@ -141,11 +199,13 @@ Reproduced by `nasm -Ox` plus the translator (raw `DB` lines in `--exact` mode):
 ```
 src/ASM.ASM               assembler source (LF line endings; convert to CRLF for DOS)
 src/HEX2BIN.ASM           HEX2BIN 1.02 source
+src/IO.ASM, src/TRANS.ASM  the other SCP-dialect programs from MS-DOS 1.25 (build test inputs)
 tools/scp2nasm.py         SCP dialect → NASM translator
 tools/hex2bin.py          Intel HEX → .COM (86-DOS used HEX2BIN for this)
 tools/compare.py          statement-by-statement comparison against the reference
 tools/force_next_ret.txt  Jcc RET forward-resolution lines
 tools/scp2c.py            static recompiler: SCP source + listing -> C
+tools/fingerprint.py      estimate whether an 8086 binary was assembled by SCP ASM
 runtime/scprt.h           8086 state, ALU/flags, DOS FCB shim for the recompiled program
 reference/ASM.HEX/.PRN/.OUT  output of SCP ASM assembling itself under DOS (DOSBox)
 reference/HEX2BIN.HEX/.PRN/.OUT  output of SCP ASM assembling HEX2BIN under DOS
@@ -159,7 +219,7 @@ build-dos.sh              self-test ASM.COM + HEX2BIN.COM under DOSBox
 
 MIT; see [LICENSE](LICENSE).
 
-`src/ASM.ASM` and `src/HEX2BIN.ASM` come from the MS-DOS v1.25 source that Microsoft published
+The files in `src/` come from the MS-DOS v1.25 source that Microsoft published
 under the MIT license at [microsoft/MS-DOS](https://github.com/microsoft/MS-DOS)
 (Copyright (c) Microsoft Corporation). `ASM.COM`, `HEX2BIN.COM`, the reference listings and the
 native `scpasm` / `hex2bin` programs are built from those sources and carry the same notice. The

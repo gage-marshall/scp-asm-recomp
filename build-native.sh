@@ -50,3 +50,21 @@ cmp ASM.COM ../ASM.COM                          # the verified 2.44 binary
 cmp HELLO.COM ../../tests/HELLO.COM             # HEX2BIN under DOS
 cmp H2B.COM ../HEX2BIN.COM                      # converts itself to itself
 echo "hex2bin self-test passed: native toolchain rebuilds ASM.COM byte-for-byte"
+
+# ---- other SCP-dialect programs from the MS-DOS 1.25 source release -----------
+# IO.ASM (SCP's I/O system) and TRANS.ASM (Z80 to 8086 translator). The hashes
+# are of the output of the original tools assembling the same files in DOSBox.
+crlf ../../src/IO.ASM IO.ASM
+crlf ../../src/TRANS.ASM TRANS.ASM
+for n in IO TRANS; do $RUN ../scpasm $n > /dev/null; $RUN ../hex2bin $n > /dev/null; done
+sha256check <<EOF
+00619b559e00a027bc473ec095506ea18fcfa3e28dd45cde3aaa7639ec49cb27  IO.COM
+1393fbbc25cb5e30d5a2ca820fc85a7061a54fc6bbb22693663a1645dd1b80be  TRANS.COM
+EOF
+echo "IO and TRANS from MS-DOS 1.25 assemble to the same bytes as under DOS"
+
+# ---- fingerprinter -------------------------------------------------------------
+for f in ASM.COM IO.COM TRANS.COM H2B.COM; do
+    "$PYTHON" ../../tools/fingerprint.py $f | grep -q '^verdict: SCP ASM$' || { echo "fingerprint.py: $f not recognised" >&2; exit 1; }
+done
+echo "fingerprint.py recognises all four as SCP ASM output"
