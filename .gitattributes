@@ -1,2 +1,6 @@
 tests/*.ASM -text
+tests/*.HEX -text
+tests/*.PRN -text
+tests/*.OUT -text
 reference/* -text
+*.sh text eol=lf

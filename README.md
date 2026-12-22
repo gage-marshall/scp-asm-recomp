@@ -29,6 +29,44 @@ SHA-256 of the rebuilt `ASM.COM`: `437b2dce4a6297d882d9dd8eef042771befa25fe5e8c2
 4. The NASM translation was refined until every one of the 3,217 statements matches the
    reference output.
 
+5. **Genuine assembler check:** an original SCP ASM **v2.42** binary (18 Aug 1982, from an SCP
+   MS-DOS 1.25 disk image; SHA-256 `deb6f780…0106`, not included) was run on the 2.44 source in
+   DOSBox. It produces exactly the same `ASM.HEX` and the same listing (apart from the memory
+   report that 2.44 added), so the reference output is confirmed by an independent original tool.
+
+## Native command-line build (Windows, and other hosts)
+
+`build-native.sh` **statically recompiles** the assembler to C and compiles it into a native
+program, `scpasm.exe`. No emulator or DOSBox is needed.
+
+```
+$ ./build-native.sh
+...
+2307 instructions -> build/scpasm.c
+native self-test passed: outputs identical to SCP ASM under DOS
+
+> scpasm hello          (reads HELLO.ASM, writes HELLO.HEX and HELLO.PRN)
+```
+
+- `tools/scp2c.py` turns every instruction of `ASM.ASM` into C. Semantics come from the source
+  text; branch targets and conditions are decoded from the encoded bytes in the SCP listing, and
+  each instruction's operand width is checked against its opcode. `RET` and `JMP [BX]` go through
+  an address `switch`.
+- The verified `ASM.COM` image is embedded as the program's 64 KB memory, so every table and
+  string is byte-exact. A write into code aborts (no self-modifying code is used).
+- `runtime/scprt.h` provides the registers and flags (including PF/AF for `LAHF`/`SAHF`) and a DOS
+  shim: FCB open/create/close/sequential read/random block write, console output, the CP/M-style
+  `CALL 5` entry, and `INT 20h`/`JMP 0` exit.
+- The self-test assembles `ASM.ASM` and `tests/HELLO.ASM` and checks that the HEX, PRN and console
+  output are **byte-identical** to the assembler running under DOS. Error reporting, the `S`
+  symbol-table option, and the HEX/PRN drive-letter options were also cross-checked against
+  DOSBox.
+- Host behaviour: drive letters are ignored (files are in the current directory and found
+  case-insensitively); printer output (`P` option) goes to stdout; the exit status is 1 if the
+  error count is non-zero. Source files still need **CRLF** line endings.
+- The Windows build depends only on the system UCRT (MSYS2 `ucrt64` gcc). The C uses only
+  portable C99 plus POSIX `dirent`/`ftruncate`, so other hosts should build with `CC=cc`.
+
 ## SCP dialect → NASM
 
 | SCP | NASM / meaning |
@@ -68,9 +106,12 @@ tools/scp2nasm.py         SCP dialect → NASM translator
 tools/hex2bin.py          Intel HEX → .COM (86-DOS used HEX2BIN for this)
 tools/compare.py          statement-by-statement comparison against the reference
 tools/force_next_ret.txt  Jcc RET forward-resolution lines
-reference/ASM.HEX/.PRN    output of SCP ASM assembling itself (in DOSBox)
-tests/HELLO.ASM           small test program in SCP syntax
-build.sh                  translate, assemble, verify
+tools/scp2c.py            static recompiler: SCP source + listing -> C
+runtime/scprt.h           8086 state, ALU/flags, DOS FCB shim for the recompiled program
+reference/ASM.HEX/.PRN/.OUT  output of SCP ASM assembling itself under DOS (DOSBox)
+tests/HELLO.ASM (+ .HEX/.PRN/.OUT)  small test program and its reference outputs
+build.sh                  translate, assemble with NASM, verify
+build-native.sh           recompile to a native scpasm executable and self-test
 ```
 
 ## Running the assembler in DOSBox
@@ -83,4 +124,4 @@ it reports thousands of bogus errors. `ASM NAME` reads `NAME.ASM` and writes `NA
 dosbox -exit -c "mount c /path/to/dir" -c "c:" -c "RUN.BAT"   # RUN.BAT ends with: exit
 ```
 
-Requires: Python 3, NASM, and (optionally) DOSBox Staging.
+Requires: Python 3, NASM, a C compiler (gcc) for the native build, and (optionally) DOSBox Staging.

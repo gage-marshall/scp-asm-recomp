@@ -1,0 +1,51 @@
+0000                       0001 ; Test program for SCP ASM 2.44
+0000                       0002 	ORG	100H
+0100                       0003 	PUT	100H
+0100                       0004 
+0100 BA 3A 01              0005 	MOV	DX,HELLO
+0103 B4 09                 0006 	MOV	AH,9
+0105 CD 21                 0007 	INT	33
+0107 BE 55 01              0008 	MOV	SI,MSG2
+010A E8 1A 00              0009 	CALL	PRTDM
+010D C6 06 69 01 03        0010 	MOV	B,[COUNT],3
+0112                       0011 AGAIN:
+0112 B2 2A                 0012 	MOV	DL,"*"
+0114 B4 02                 0013 	MOV	AH,2
+0116 CD 21                 0014 	INT	33
+0118 FE 0E 69 01           0015 	DEC	B,[COUNT]
+011C 75 F4                 0016 	JNZ	AGAIN
+011E BA 66 01              0017 	MOV	DX,CRLF
+0121 B4 09                 0018 	MOV	AH,9
+0123 CD 21                 0019 	INT	33
+0125 CD 20                 0020 	INT	32		;Exit
+0127                       0021 
+0127                       0022 ;Print string with high bit set on last char
+0127                       0023 PRTDM:
+0127 AC                    0024 	LODB
+0128 8A D0                 0025 	MOV	DL,AL
+012A 80 E2 7F              0026 	AND	DL,7FH
+012D 50                    0027 	PUSH	AX
+012E B4 02                 0028 	MOV	AH,2
+0130 CD 21                 0029 	INT	33
+0132 58                    0030 	POP	AX
+0133 A8 80                 0031 	TEST	AL,80H
+0135 75 02                 0032 	JNZ	RET
+0137 EB EE                 0033 	JP	PRTDM
+0139 C3                    0034 	RET
+013A                       0035 
+013A 48 65 6C 6C 6F 20 66  0036 HELLO:	DB	"Hello from SCP ASM 2.44!",13,10,"$"
+     72 6F 6D 20 53 43 50 
+     20 41 53 4D 20 32 2E 
+     34 34 21 0D 0A 24    
+0155 44 4D 20 73 74 72 69  0037 MSG2:	DM	"DM string works: "
+     6E 67 20 77 6F 72 6B 
+     73 3A A0             
+0166 0D 0A 24              0038 CRLF:	DB	13,10,"$"
+0169                       0039 COUNT:	DS	1
+
+
+Error Count =    0
+
+Symbol Table size =    79
+Free space =        54259
+
