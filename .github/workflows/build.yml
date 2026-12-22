@@ -118,7 +118,7 @@ jobs:
             host=${d#artifacts/scpasm-}
             name=scp-asm-$TAG-$host
             mkdir "$name"
-            cp "$d"/* README.md "$name"/
+            cp "$d"/* README.md LICENSE "$name"/
             case $host in
               windows-*|dos) zip -q -r "dist/$name.zip" "$name" ;;
               *) chmod +x "$name/scpasm" "$name/hex2bin"; tar czf "dist/$name.tar.gz" "$name" ;;

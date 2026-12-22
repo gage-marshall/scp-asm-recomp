@@ -155,6 +155,17 @@ build-native.sh           recompile to native scpasm + hex2bin executables and s
 build-dos.sh              self-test ASM.COM + HEX2BIN.COM under DOSBox
 ```
 
+## License
+
+MIT; see [LICENSE](LICENSE).
+
+`src/ASM.ASM` and `src/HEX2BIN.ASM` come from the MS-DOS v1.25 source that Microsoft published
+under the MIT license at [microsoft/MS-DOS](https://github.com/microsoft/MS-DOS)
+(Copyright (c) Microsoft Corporation). `ASM.COM`, `HEX2BIN.COM`, the reference listings and the
+native `scpasm` / `hex2bin` programs are built from those sources and carry the same notice. The
+translator, recompiler, runtime, build scripts and tests are Copyright (c) 2026 Gage Marshall,
+also under the MIT license.
+
 ## Running the assembler in DOSBox
 
 Source files must have **CRLF** line endings: the assembler ends lines on CR. With LF-only input
