@@ -112,13 +112,16 @@ def sym(name, depth=0):
 # ---- operands ----------------------------------------------------------------------
 R8 = ['AL', 'AH', 'CL', 'CH', 'DL', 'DH', 'BL', 'BH']
 R16 = ['AX', 'CX', 'DX', 'BX', 'SP', 'BP', 'SI', 'DI']
+SREGS = ['ES', 'CS', 'SS', 'DS']
+SEG_PREFIX = {0x26: 'ES', 0x2E: 'CS', 0x36: 'SS', 0x3E: 'DS'}
 
 class Op:
-    def __init__(self, text, here):
+    def __init__(self, text, here, seg=None):
         t = text.strip(); u = t.upper()
         self.text = t
         if u in R8: self.kind, self.w, self.c = 'reg', 0, u
         elif u in R16: self.kind, self.w, self.c = 'reg', 1, u
+        elif u in SREGS: self.kind, self.w, self.c = 'sreg', 1, u
         elif t.startswith('['):
             assert t.endswith(']'), t
             inner = t[1:-1]
@@ -129,17 +132,20 @@ class Op:
             disp = ev(re.sub(r'\b(BX|SI|DI|BP)\b', '0', inner, flags=re.I), here) & 0xFFFF
             parts = [x.upper() for x in regs] + ([f'0x{disp:04X}'] if disp or not regs else [])
             self.kind, self.w, self.ea = 'mem', None, '(uint16_t)(' + ' + '.join(parts) + ')'
+            # default segment: SS for BP-based addressing, else DS; a prefix overrides
+            self.seg = seg or ('SS' if 'BP' in parts else 'DS')
         else:
             self.kind, self.w, self.v = 'imm', None, ev(t, here)
 
     def read(self, w):
-        if self.kind == 'reg': return self.c
-        if self.kind == 'mem': return f'rw({self.ea})' if w else f'rb({self.ea})'
+        if self.kind in ('reg', 'sreg'): return self.c
+        if self.kind == 'mem': return f'rw({self.seg}, {self.ea})' if w else f'rb({self.seg}, {self.ea})'
         return f'0x{self.v & (0xFFFF if w else 0xFF):X}'
 
     def write(self, w, val):
-        if self.kind == 'reg': return f'{self.c} = (uint{16 if w else 8}_t)({val});'
-        if self.kind == 'mem': return f'ww({self.ea}, {val});' if w else f'wb({self.ea}, (uint8_t)({val}));'
+        if self.kind in ('reg', 'sreg'): return f'{self.c} = (uint{16 if w else 8}_t)({val});'
+        if self.kind == 'mem':
+            return f'ww({self.seg}, {self.ea}, {val});' if w else f'wb({self.seg}, {self.ea}, (uint8_t)({val}));'
         raise ValueError('write to immediate')
 
 def opcode_w(b):
@@ -168,22 +174,26 @@ STRING = {'LODB': ('LODS', 0), 'LODSB': ('LODS', 0), 'LODW': ('LODS', 1), 'LODSW
           'SCAB': ('SCAS', 0), 'SCASB': ('SCAS', 0), 'SCAW': ('SCAS', 1), 'SCASW': ('SCAS', 1)}
 DATA = {'DB', 'DW', 'DM', 'DS', 'EQU', 'ORG', 'PUT', 'ALIGN', 'END', ''}
 
-def string_op(kind, w):
+def string_op(kind, w, seg=None):
+    """Source is seg:SI (default DS, overridable); destination is always ES:DI."""
     n = 2 if w else 1
     rd, wr = ('rw', 'ww') if w else ('rb', 'wb')
     acc = 'AX' if w else 'AL'
+    s = seg or 'DS'
     return {
-        'LODS': f'{acc} = {rd}(SI); SI += STEP({n});',
-        'STOS': f'{wr}(DI, {acc}); DI += STEP({n});',
-        'MOVS': f'{wr}(DI, {rd}(SI)); SI += STEP({n}); DI += STEP({n});',
-        'CMPS': f'alu(OP_CMP, {w}, {rd}(SI), {rd}(DI)); SI += STEP({n}); DI += STEP({n});',
-        'SCAS': f'alu(OP_CMP, {w}, {acc}, {rd}(DI)); DI += STEP({n});',
+        'LODS': f'{acc} = {rd}({s}, SI); SI += STEP({n});',
+        'STOS': f'{wr}(ES, DI, {acc}); DI += STEP({n});',
+        'MOVS': f'{wr}(ES, DI, {rd}({s}, SI)); SI += STEP({n}); DI += STEP({n});',
+        'CMPS': f'alu(OP_CMP, {w}, {rd}({s}, SI), {rd}(ES, DI)); SI += STEP({n}); DI += STEP({n});',
+        'SCAS': f'alu(OP_CMP, {w}, {acc}, {rd}(ES, DI)); DI += STEP({n});',
     }[kind]
 
 # ---- code generation ------------------------------------------------------------------
 body, addrs, code_ranges = [], [], []
 errors = []
-prefix = None   # pending REP prefix: (byte, address)
+rep_prefix = None   # pending REP prefix byte
+seg_prefix = None   # pending segment override ('ES', ...)
+prefix_addr = None  # address of the first pending prefix (the instruction's entry point)
 
 def emit(addr, stmt, line_no, text):
     body.append(f'L_{addr:04X}: /* {line_no:4} {text.strip()[:60]} */\n    {stmt}')
@@ -199,6 +209,17 @@ for n, label, mnem, ops in lines:
     nxt = (addr + len(b)) & 0xFFFF
     text = src[n - 1].split(';')[0]
     try:
+        # prefixes written on their own line apply to the next instruction
+        if mnem in ('REP', 'REPE', 'REPZ', 'REPNE', 'REPNZ'):
+            rep_prefix = b[0]; prefix_addr = prefix_addr if prefix_addr is not None else addr; continue
+        if mnem == 'SEG':
+            assert len(b) == 1 and b[0] in SEG_PREFIX, b.hex()
+            seg_prefix = SEG_PREFIX[b[0]]; prefix_addr = prefix_addr if prefix_addr is not None else addr; continue
+        entry = prefix_addr if prefix_addr is not None else addr
+        seg, rp = seg_prefix, rep_prefix
+        seg_prefix = rep_prefix = prefix_addr = None
+        if rp is not None and mnem not in STRING:
+            raise ValueError('REP prefix not followed by a string instruction')
         # operand size: explicit B/W flag (written as a first operand), else the
         # register operand's size, else word (SCP ASM's default)
         raw = split_ops(ops)
@@ -207,31 +228,26 @@ for n, label, mnem, ops in lines:
             w = 0 if raw[0].upper() == 'B' else 1
             raw = raw[1:]
         is_branch = b[0] in JCC or b[0] in (0xEB, 0xE2, 0xE3, 0xE9, 0xE8, 0xC3)
-        o = [] if is_branch else [Op(x, addr) for x in raw]
+        o = [] if is_branch else [Op(x, addr, seg) for x in raw]
         regs = [x for x in (o[:1] if mnem in SHIFTS else o) if x.kind == 'reg']
         if w is None and regs: w = regs[0].w
         if w is None: w = 1
         ow = opcode_w(b)
 
-        if mnem in ('REP', 'REPE', 'REPZ', 'REPNE', 'REPNZ'):
-            prefix = (b[0], addr); continue
         if mnem in STRING:
             kind, sw = STRING[mnem]
             assert ow == sw, f'string width {sw} vs opcode {b.hex()}'
-            op = string_op(kind, sw)
-            if prefix:
-                pb, paddr = prefix; prefix = None
+            op = string_op(kind, sw, seg)
+            if rp is not None:
                 if kind in ('CMPS', 'SCAS'):
-                    stop = 'if (!ZF) break;' if pb == 0xF3 else 'if (ZF) break;'
+                    stop = 'if (!ZF) break;' if rp == 0xF3 else 'if (ZF) break;'
                     stmt = f'while (CX) {{ {op} CX--; {stop} }}'
                 else:
                     stmt = f'while (CX) {{ {op} CX--; }}'
-                code_ranges.append((paddr, 1))
-                emit(paddr, stmt, n, 'REP ' + text)
             else:
-                emit(addr, op, n, text)
+                stmt = op
+            emit(entry, stmt, n, text)
             continue
-        assert prefix is None, 'REP prefix not followed by a string instruction'
 
         if ow is not None and mnem not in ('PUSH', 'POP', 'INT', 'RET') and not (0x40 <= b[0] <= 0x5F):
             assert ow == w, f'width {w} but opcode {b.hex()} says {ow}'
@@ -247,6 +263,9 @@ for n, label, mnem, ops in lines:
         elif b[0] == 0xE2:
             t = (addr + 2 + (b[1] - 256 if b[1] > 127 else b[1])) & 0xFFFF
             stmt = f'if (--CX) goto L_{t:04X};'
+        elif b[0] == 0xE3:
+            t = (addr + 2 + (b[1] - 256 if b[1] > 127 else b[1])) & 0xFFFF
+            stmt = f'if (!CX) goto L_{t:04X};'
         elif b[0] == 0xE9:
             t = (addr + 3 + int.from_bytes(b[1:3], 'little')) & 0xFFFF
             stmt = f'goto L_{t:04X};'
@@ -283,7 +302,7 @@ for n, label, mnem, ops in lines:
             v = o0.v
             if v == 0x21: stmt = f'dos_int21(0x{addr:04X});'
             elif v == 0x20:
-                stmt = (f'exit_errors = rw(0x{sym(errsym):04X}); ' if errsym else '') + 'dos_exit();'
+                stmt = (f'exit_errors = rw(PSP_SEG, 0x{sym(errsym):04X}); ' if errsym else '') + 'dos_exit();'
             else: raise ValueError(f'INT {v}')
         elif mnem == 'CBW': stmt = 'AH = (AL & 0x80) ? 0xFF : 0;'
         elif mnem == 'LAHF': stmt = 'lahf();'
@@ -293,12 +312,12 @@ for n, label, mnem, ops in lines:
         elif mnem == 'CMC': stmt = 'CF = !CF;'
         elif mnem in ('UP', 'CLD'): stmt = 'DF = 0;'
         elif mnem in ('DOWN', 'STD'): stmt = 'DF = 1;'
-        elif mnem == 'XLAT': stmt = 'AL = rb((uint16_t)(BX + AL));'
+        elif mnem == 'XLAT': stmt = f'AL = rb({seg or "DS"}, (uint16_t)(BX + AL));'
         elif mnem == 'AAM': stmt = 'aam();'
         elif mnem == 'NOP': stmt = ';'
         else:
             raise ValueError(f'unsupported instruction {mnem}')
-        emit(addr, stmt, n, text)
+        emit(entry, stmt, n, text)
         addrs.append(addr)
     except Exception as e:
         errors.append(f'line {n}: {src[n-1].strip()}  ->  {e}')
@@ -308,7 +327,7 @@ if errors:
     sys.exit(f'{len(errors)} translation error(s)')
 
 # PSP:0000 holds INT 20h (terminate): a jump or return there exits
-exit_stmt = (f'exit_errors = rw(0x{sym(errsym):04X}); ' if errsym else '') + 'dos_exit();'
+exit_stmt = (f'exit_errors = rw(PSP_SEG, 0x{sym(errsym):04X}); ' if errsym else '') + 'dos_exit();'
 body.insert(0, f'L_0000: /* PSP:0000  INT 20h */\n    {exit_stmt}')
 # PSP:0005 is the CP/M-style DOS entry: function number in CL
 body.insert(1, 'L_0005: /* PSP:0005  CALL 5 entry */\n'
@@ -342,6 +361,6 @@ with open(out_path, 'w', newline='\n') as f:
     f.write('int main(int argc, char **argv) {\n'
             '    dos_init(argc, argv, image, sizeof image);\n'
             '    for (size_t i = 0; i < sizeof code_ranges / sizeof code_ranges[0]; i++)\n'
-            '        memset(&codemap[code_ranges[i][0]], 1, code_ranges[i][1]);\n'
+            '        mark_code(code_ranges[i][0], code_ranges[i][1]);\n'
             '    run();\n    return 0;\n}\n')
 print(f'{len(addrs)} instructions -> {out_path}')

@@ -34,38 +34,60 @@ SHA-256 of the rebuilt `ASM.COM`: `437b2dce4a6297d882d9dd8eef042771befa25fe5e8c2
    DOSBox. It produces exactly the same `ASM.HEX` and the same listing (apart from the memory
    report that 2.44 added), so the reference output is confirmed by an independent original tool.
 
-## Native command-line build (Windows, and other hosts)
+## Native command-line toolchain (Windows, and other hosts)
 
-`build-native.sh` **statically recompiles** the assembler to C and compiles it into a native
-program, `scpasm.exe`. No emulator or DOSBox is needed.
+`build-native.sh` **statically recompiles** the 86-DOS toolchain to C and compiles it into native
+programs. No emulator or DOSBox is needed.
+
+| Program | Source | What it does |
+|---|---|---|
+| `scpasm.exe` | `src/ASM.ASM` (SCP ASM 2.44) | `scpasm NAME` reads `NAME.ASM`, writes `NAME.HEX` + `NAME.PRN` |
+| `hex2bin.exe` | `src/HEX2BIN.ASM` (HEX2BIN 1.02) | `hex2bin NAME [offset]` reads `NAME.HEX`, writes `NAME.COM` |
 
 ```
 $ ./build-native.sh
 ...
-2307 instructions -> build/scpasm.c
-native self-test passed: outputs identical to SCP ASM under DOS
+scpasm self-test passed: outputs identical to SCP ASM under DOS
+hex2bin self-test passed: native toolchain rebuilds ASM.COM byte-for-byte
 
-> scpasm hello          (reads HELLO.ASM, writes HELLO.HEX and HELLO.PRN)
+> scpasm hello
+> hex2bin hello          (HELLO.COM, ready to run under DOS)
 ```
 
-- `tools/scp2c.py` turns every instruction of `ASM.ASM` into C. Semantics come from the source
-  text; branch targets and conditions are decoded from the encoded bytes in the SCP listing, and
-  each instruction's operand width is checked against its opcode. `RET` and `JMP [BX]` go through
-  an address `switch`.
-- The verified `ASM.COM` image is embedded as the program's 64 KB memory, so every table and
-  string is byte-exact. A write into code aborts (no self-modifying code is used).
-- `runtime/scprt.h` provides the registers and flags (including PF/AF for `LAHF`/`SAHF`) and a DOS
-  shim: FCB open/create/close/sequential read/random block write, console output, the CP/M-style
-  `CALL 5` entry, and `INT 20h`/`JMP 0` exit.
-- The self-test assembles `ASM.ASM` and `tests/HELLO.ASM` and checks that the HEX, PRN and console
-  output are **byte-identical** to the assembler running under DOS. Error reporting, the `S`
-  symbol-table option, and the HEX/PRN drive-letter options were also cross-checked against
-  DOSBox.
-- Host behaviour: drive letters are ignored (files are in the current directory and found
-  case-insensitively); printer output (`P` option) goes to stdout; the exit status is 1 if the
-  error count is non-zero. Source files still need **CRLF** line endings.
-- The Windows build depends only on the system UCRT (MSYS2 `ucrt64` gcc). The C uses only
-  portable C99 plus POSIX `dirent`/`ftruncate`, so other hosts should build with `CC=cc`.
+The self-test runs the whole native toolchain on the assembler's own source: `scpasm ASM` then
+`hex2bin ASM` produces the verified 2.44 `ASM.COM` (SHA-256 `437b2dce…3806b`). HEX2BIN itself is
+assembled by the native `scpasm` (output identical to the DOS assembler's) and converts its own
+HEX file back into itself.
+
+How it works:
+
+- `tools/scp2c.py` turns every instruction into C. Semantics come from the source text; branch
+  targets and conditions are decoded from the encoded bytes in the SCP listing, and each
+  instruction's operand width is checked against its opcode. `RET` and `JMP [BX]` go through an
+  address `switch`. Segment registers, `SEG` overrides and `REP` prefixes are supported.
+- The program's verified `.COM` image is embedded and loaded into a 1 MB segmented memory, so every
+  table and string is byte-exact. A write into code aborts (no self-modifying code is used).
+- `runtime/scprt.h` provides the registers, segment registers and flags (including PF/AF for
+  `LAHF`/`SAHF`) and a DOS shim: FCB open/create/close/sequential read/random block write, set DMA,
+  create program segment (HEX2BIN's output buffer), console output, the CP/M-style `CALL 5` entry,
+  and `INT 20h`/`JMP 0` exit.
+
+Cross-checks against the originals running in DOSBox (HEX, PRN, COM and console output all
+byte-identical):
+
+- `scpasm`: its own source, HELLO, a file with errors, the `S` symbol-table option, the HEX/PRN
+  drive-letter options, a missing file and a bad drive letter.
+- `hex2bin`: ASM, HELLO, itself, a corrupt HEX file, a missing file, and `0` / `-80` / `+10` load
+  offsets. Not reproducible: when the output reaches the top ~1 KB of HEX2BIN's 64 KB output
+  segment, that segment overlaps HEX2BIN's own stack, and the file picks up whatever the DOS left
+  on the stack (it differs between DOS implementations).
+
+Host behaviour: drive letters are ignored (files are in the current directory and found
+case-insensitively); printer output (the assembler's `P` option) goes to stdout; `scpasm` exits
+with status 1 if the error count is non-zero. Source files still need **CRLF** line endings.
+
+The Windows build depends only on the system UCRT (MSYS2 `ucrt64` gcc). The C uses only portable
+C99 plus POSIX `dirent`/`ftruncate`, so other hosts should build with `CC=cc`.
 
 ## SCP dialect → NASM
 
@@ -101,7 +123,8 @@ Reproduced by `nasm -Ox` plus the translator (raw `DB` lines in `--exact` mode):
 ## Layout
 
 ```
-src/ASM.ASM               original source (LF line endings; convert to CRLF for DOS)
+src/ASM.ASM               assembler source (LF line endings; convert to CRLF for DOS)
+src/HEX2BIN.ASM           HEX2BIN 1.02 source
 tools/scp2nasm.py         SCP dialect → NASM translator
 tools/hex2bin.py          Intel HEX → .COM (86-DOS used HEX2BIN for this)
 tools/compare.py          statement-by-statement comparison against the reference
@@ -109,9 +132,10 @@ tools/force_next_ret.txt  Jcc RET forward-resolution lines
 tools/scp2c.py            static recompiler: SCP source + listing -> C
 runtime/scprt.h           8086 state, ALU/flags, DOS FCB shim for the recompiled program
 reference/ASM.HEX/.PRN/.OUT  output of SCP ASM assembling itself under DOS (DOSBox)
-tests/HELLO.ASM (+ .HEX/.PRN/.OUT)  small test program and its reference outputs
+reference/HEX2BIN.HEX/.PRN/.OUT  output of SCP ASM assembling HEX2BIN under DOS
+tests/HELLO.ASM (+ .HEX/.PRN/.OUT/.COM)  small test program and its reference outputs
 build.sh                  translate, assemble with NASM, verify
-build-native.sh           recompile to a native scpasm executable and self-test
+build-native.sh           recompile to native scpasm + hex2bin executables and self-test
 ```
 
 ## Running the assembler in DOSBox

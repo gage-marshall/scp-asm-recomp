@@ -2,5 +2,6 @@ tests/*.ASM -text
 tests/*.HEX -text
 tests/*.PRN -text
 tests/*.OUT -text
+tests/*.COM binary
 reference/* -text
 *.sh text eol=lf
