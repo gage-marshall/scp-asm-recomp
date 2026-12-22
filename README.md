@@ -163,7 +163,7 @@ MIT; see [LICENSE](LICENSE).
 under the MIT license at [microsoft/MS-DOS](https://github.com/microsoft/MS-DOS)
 (Copyright (c) Microsoft Corporation). `ASM.COM`, `HEX2BIN.COM`, the reference listings and the
 native `scpasm` / `hex2bin` programs are built from those sources and carry the same notice. The
-translator, recompiler, runtime, build scripts and tests are Copyright (c) 2026 Gage Marshall,
+translator, recompiler, runtime, build scripts and tests are Copyright (c) 2026 gage-marshall,
 also under the MIT license.
 
 ## Running the assembler in DOSBox
