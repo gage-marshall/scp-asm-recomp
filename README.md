@@ -43,6 +43,8 @@ programs. No emulator or DOSBox is needed.
 |---|---|---|
 | `scpasm` | `src/ASM.ASM` (SCP ASM 2.44) | `scpasm NAME` reads `NAME.ASM`, writes `NAME.HEX` + `NAME.PRN` |
 | `hex2bin` | `src/HEX2BIN.ASM` (HEX2BIN 1.02) | `hex2bin NAME [offset]` reads `NAME.HEX`, writes `NAME.COM` |
+| `scpasm243` | `src/ASM243.ASM` (SCP ASM 2.43) | the previous release, used the same way |
+| `scpasm240` | `src/ASM240.ASM` (2.40 development snapshot) | built and tested, but not usable: see below |
 
 ```
 $ ./build-native.sh
@@ -105,6 +107,29 @@ the reference output.
 
 To self-test a cross-compiled build, set `RUN` to an emulator, for example
 `CC="aarch64-linux-gnu-gcc -static" RUN=qemu-aarch64 ./build-native.sh`.
+
+## Earlier versions and Tim Paterson's printed listings
+
+[DOS-History/Paterson-Listings](https://github.com/DOS-History/Paterson-Listings) transcribes the
+stack of fan-fold listings Tim Paterson kept from 1981-82. Two bundles are assembler listings of
+ASM itself, with the address and encoded bytes of every line as his assembler printed them. The
+sources and those two listings are included here (`src/ASM240.ASM`, `src/ASM243.ASM`,
+`reference/ASM240.PRN`, `reference/ASM243.PRN`) and checked by `build-native.sh`:
+
+- **2.43** (bundle 6, 4252 lines with symbol table). `scpasm243` is recompiled from the paper
+  listing itself. Run on its own source with the `S` option it writes a listing **byte-identical**
+  to the transcription. So does `ASM243.COM` under DOSBox (`build-dos.sh`).
+- **2.40 development snapshot** (bundle 5, 3753 lines; its banner still says 2.31). ASM 2.44
+  assembling this source reproduces the paper listing exactly, followed by the memory report that
+  2.44 added. The assembler that results does not work, though: it drops the address word of
+  direct memory operands (`MOV B,[COUNT],3` becomes `C6 06 03`). The binary does the same in
+  DOSBox, and `scpasm240` matches it byte for byte, so it is kept as a curiosity and left out of
+  the release archives.
+
+The same toolchain assembles the other SCP-dialect sources in that repository with no errors:
+the **86-DOS 1.00 kernel** (5446 bytes), the two PC-DOS 1.00 development kernels (5717 and 6211
+bytes) and both CHKDSK versions. Those bundles are source printouts without encoded bytes, so the
+check there is that the native tools and the DOS tools under DOSBox produce the same files.
 
 ## Building the rest of MS-DOS 1.25
 
@@ -200,6 +225,8 @@ Reproduced by `nasm -Ox` plus the translator (raw `DB` lines in `--exact` mode):
 src/ASM.ASM               assembler source (LF line endings; convert to CRLF for DOS)
 src/HEX2BIN.ASM           HEX2BIN 1.02 source
 src/IO.ASM, src/TRANS.ASM  the other SCP-dialect programs from MS-DOS 1.25 (build test inputs)
+src/ASM240.ASM, ASM243.ASM  SCP ASM 2.40 (dev) and 2.43, from Paterson-Listings
+reference/ASM240.PRN, ASM243.PRN  transcriptions of Paterson's printed listings of those
 tools/scp2nasm.py         SCP dialect → NASM translator
 tools/hex2bin.py          Intel HEX → .COM (86-DOS used HEX2BIN for this)
 tools/compare.py          statement-by-statement comparison against the reference
@@ -221,7 +248,9 @@ MIT; see [LICENSE](LICENSE).
 
 The files in `src/` come from the MS-DOS v1.25 source that Microsoft published
 under the MIT license at [microsoft/MS-DOS](https://github.com/microsoft/MS-DOS)
-(Copyright (c) Microsoft Corporation). `ASM.COM`, `HEX2BIN.COM`, the reference listings and the
+(Copyright (c) Microsoft Corporation), and from
+[DOS-History/Paterson-Listings](https://github.com/DOS-History/Paterson-Listings), which is under
+the same license and notice, as are the two listings taken from it. `ASM.COM`, `HEX2BIN.COM`, the reference listings and the
 native `scpasm` / `hex2bin` programs are built from those sources and carry the same notice. The
 translator, recompiler, runtime, build scripts and tests are Copyright (c) 2026 gage-marshall,
 also under the MIT license.

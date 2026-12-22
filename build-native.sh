@@ -63,6 +63,38 @@ sha256check <<EOF
 EOF
 echo "IO and TRANS from MS-DOS 1.25 assemble to the same bytes as under DOS"
 
+# ---- earlier assembler versions, from Tim Paterson's printed listings --------------
+# src/ASM240.ASM, src/ASM243.ASM and reference/ASM240.PRN, ASM243.PRN come from
+# github.com/DOS-History/Paterson-Listings: the sources, and transcriptions of the
+# assembler listings Paterson printed at the time. The recompiler takes the paper
+# listing itself as its input.
+crlf ../../src/ASM240.ASM ASM240.ASM
+crlf ../../src/ASM243.ASM ASM243.ASM
+for v in 240 243; do $RUN ../scpasm ASM$v > /dev/null; $RUN ../hex2bin ASM$v > /dev/null; cp ASM$v.COM ..; done
+sha256check <<EOF
+599be8e2e580a708eca6d21cf7a88bf0c16dea0bac626a54fea096f22a7094eb  ASM240.COM
+dc8552d954628a01cd8c988cdb1ab3a2c7ec351c63d4af8805bf0ebed1024383  ASM243.COM
+EOF
+# 2.44's listing of the 2.40 source is the paper listing plus the memory report 2.44 added
+"$PYTHON" -c "import sys; a=open(sys.argv[1],'rb').read().rstrip(b'\x1a'); b=open(sys.argv[2],'rb').read(); sys.exit(not b.startswith(a))" ../../reference/ASM240.PRN ASM240.PRN
+cd ../..
+for v in 240 243; do
+    "$PYTHON" tools/scp2c.py src/ASM$v.ASM reference/ASM$v.PRN build/ASM$v.COM build/scpasm$v.c --errcount ERRCNT
+    $CC $CFLAGS -o build/scpasm$v build/scpasm$v.c
+done
+cd build/selftest
+$RUN ../scpasm243 ASM243 S > /dev/null          # S: with symbol table, as Paterson printed it
+cmp ASM243.PRN ../../reference/ASM243.PRN
+echo "scpasm243 self-test passed: reproduces Paterson's printed 2.43 listing byte-for-byte"
+# The 2.40 development snapshot drops the address of direct memory operands, under DOS
+# too; the hashes are of what the same binary writes for its own source in DOSBox.
+$RUN ../scpasm240 ASM240 > /dev/null || true
+sha256check <<EOF
+93a2fcd09489b6a29617876c324ec35057a54a6d3816bd7dffd19d153f750f33  ASM240.PRN
+ef76f34536f95a6906857a39f0df85e2d272bc77e590ff940c2d6072b666ee73  ASM240.HEX
+EOF
+echo "scpasm240 self-test passed: behaves as ASM 2.40 (dev) does under DOS"
+
 # ---- fingerprinter -------------------------------------------------------------
 for f in ASM.COM IO.COM TRANS.COM H2B.COM; do
     "$PYTHON" ../../tools/fingerprint.py $f | grep -q '^verdict: SCP ASM$' || { echo "fingerprint.py: $f not recognised" >&2; exit 1; }

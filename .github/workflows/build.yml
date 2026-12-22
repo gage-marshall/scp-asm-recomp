@@ -47,6 +47,7 @@ jobs:
           name: scpasm-${{ matrix.name }}
           path: |
             build/scpasm
+            build/scpasm243
             build/hex2bin
 
   windows:
@@ -74,6 +75,7 @@ jobs:
           name: scpasm-windows-x86_64
           path: |
             build/scpasm.exe
+            build/scpasm243.exe
             build/hex2bin.exe
 
   dos:
@@ -94,6 +96,7 @@ jobs:
           name: scpasm-dos
           path: |
             build/ASM.COM
+            build/ASM243.COM
             build/HEX2BIN.COM
 
   release:
@@ -121,7 +124,7 @@ jobs:
             cp "$d"/* README.md LICENSE "$name"/
             case $host in
               windows-*|dos) zip -q -r "dist/$name.zip" "$name" ;;
-              *) chmod +x "$name/scpasm" "$name/hex2bin"; tar czf "dist/$name.tar.gz" "$name" ;;
+              *) chmod +x "$name"/scpasm* "$name/hex2bin"; tar czf "dist/$name.tar.gz" "$name" ;;
             esac
           done
           cd dist && sha256sum * > SHA256SUMS && cat SHA256SUMS
