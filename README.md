@@ -105,6 +105,10 @@ On DOS the toolchain is simply the rebuilt originals: `build/ASM.COM` and `build
 `build-dos.sh` runs them headless in DOSBox on their own sources and checks the results against
 the reference output.
 
+The macOS release binaries are not notarized, so macOS may refuse to run them after a browser
+download. To allow them, run this in the unpacked folder:
+`xattr -d com.apple.quarantine scpasm scpasm243 hex2bin`.
+
 To self-test a cross-compiled build, set `RUN` to an emulator, for example
 `CC="aarch64-linux-gnu-gcc -static" RUN=qemu-aarch64 ./build-native.sh`.
 

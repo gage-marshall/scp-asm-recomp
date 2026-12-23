@@ -10,6 +10,8 @@ sha256check() {  # verify "HASH  FILE" on stdin (macOS has shasum instead of sha
     if command -v sha256sum >/dev/null 2>&1; then sha256sum -c -; else shasum -a 256 -c -; fi
 }
 CC=${CC:-cc}
+# macOS: run on any Apple Silicon Mac, not only the build machine's OS version or later
+export MACOSX_DEPLOYMENT_TARGET=${MACOSX_DEPLOYMENT_TARGET:-11.0}
 # RUN: optional prefix for running a cross-compiled build, e.g. RUN=qemu-aarch64
 CFLAGS="-O2 -Wall -Wno-unused-label -Iruntime"
 crlf() {  # copy a source file with CRLF line endings, as the DOS assembler requires
