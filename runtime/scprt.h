@@ -255,8 +255,10 @@ static inline void dos_int21(uint16_t at) {
             if (c == EOF) break;
             wb(dta_seg, (uint16_t)(dta_off + i), (uint8_t)c); n++;
         }
+        /* Pad past the end of the host file with ^Z, the DOS text end-of-file mark, so a
+           source file written without one (as modern editors do) still ends cleanly. */
+        for (uint16_t i = (uint16_t)n; i < recsz; i++) wb(dta_seg, (uint16_t)(dta_off + i), 0x1A);
         if (n == 0) { AL = 1; break; }
-        for (uint16_t i = (uint16_t)n; i < recsz; i++) wb(dta_seg, (uint16_t)(dta_off + i), 0);
         rec++;
         M[fcb + 12] = (uint8_t)(rec / 128); M[fcb + 13] = (uint8_t)(rec / 128 >> 8); M[fcb + 32] = rec % 128;
         AL = n < recsz ? 3 : 0;

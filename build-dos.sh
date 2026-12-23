@@ -14,6 +14,8 @@ crlf() {
 D=build/dos
 rm -rf $D && mkdir -p $D/BIN
 cp build/ASM.COM build/HEX2BIN.COM $D/BIN/
+cp build/ASM243.COM $D/BIN/ASM243.COM
+crlf src/ASM243.ASM $D/A243.ASM
 crlf src/ASM.ASM $D/ASM.ASM
 crlf src/HEX2BIN.ASM $D/HEX2BIN.ASM
 cp tests/HELLO.ASM $D/
@@ -26,6 +28,7 @@ printf '%s\r\n' \
     'BIN\HEX2BIN HELLO > NUL' \
     'BIN\HEX2BIN H2B > NUL' \
     'HELLO > HELLO.RUN' \
+    'BIN\ASM243 A243 S > NUL' \
     'ECHO DONE > DONE.TXT' \
     'EXIT' > $D/RUN.BAT
 
@@ -38,4 +41,6 @@ for f in ASM.HEX ASM.PRN ASM.OUT HEX2BIN.HEX HEX2BIN.PRN HEX2BIN.OUT; do cmp $f 
 for f in HELLO.HEX HELLO.PRN HELLO.OUT HELLO.COM; do cmp $f ../../tests/$f; done
 cmp ASM.COM BIN/ASM.COM
 cmp H2B.COM BIN/HEX2BIN.COM
-echo "DOS self-test passed: ASM.COM and HEX2BIN.COM rebuild themselves under DOSBox"
+cmp A243.PRN ../../reference/ASM243.PRN      # Paterson's printed listing of 2.43
+echo "DOS self-test passed: ASM.COM and HEX2BIN.COM rebuild themselves under DOSBox;"
+echo "ASM243.COM reproduces Paterson's printed 2.43 listing"
